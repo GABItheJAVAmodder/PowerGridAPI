@@ -21,7 +21,6 @@ neoForge {
     version = '21.1.231'
 }
 
-
 repositories {
     mavenCentral()
 
@@ -31,11 +30,17 @@ repositories {
     }
 }
 
+configurations {
+    powerGrid
+    implementation.extendsFrom(powerGrid)
+}
+
+obfuscation {
+    createRemappingConfiguration(configurations.powerGrid)
+}
+
 dependencies {
     compileOnly 'org.jetbrains:annotations:26.0.2'
 
-    implementation "curse.maven:power-grid-1321420:8880715"
-    
-
-    // Create: Power Grid dependency goes here.
+    modApi "curse.maven:power-grid-1321420:8880715"
 }
