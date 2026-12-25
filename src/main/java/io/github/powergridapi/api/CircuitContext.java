@@ -1,10 +1,13 @@
-
 package io.github.powergridapi.api;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Objects;
+import java.util.Set;
 
 import org.patryk3211.powergrid.circuits.circuitboard.ComponentCircuitBuilder;
 import org.patryk3211.powergrid.circuits.thermal.ThermalBuilder;
+import org.patryk3211.powergrid.electricity.sim.AbstractElectricWire;
 import org.patryk3211.powergrid.electricity.sim.ElectricWire;
 import org.patryk3211.powergrid.electricity.sim.SwitchedWire;
 import org.patryk3211.powergrid.electricity.sim.node.CurrentSourceNode;
@@ -18,7 +21,7 @@ import org.patryk3211.powergrid.electricity.sim.special.PNJunctionWire;
 public final class CircuitContext {
 
     private static final float RESISTOR_THERMAL_MASS = 0.05f;
-    private static final float RESISTOR_MAX_TEMPERATURE = 125f;
+    private static final float RESISTOR_RATED_TEMPERATURE = 125f;
 
     private static final float CAPACITOR_RESISTANCE = 0.01f;
     private static final float INDUCTOR_RESISTANCE = 0.01f;
@@ -29,6 +32,11 @@ public final class CircuitContext {
 
     private final ComponentCircuitBuilder builder;
     private final ThermalBuilder.IEmitter thermals;
+
+    private final Set<AbstractElectricWire> wires =
+            Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<AbstractElectricWire> heatSources =
+            Collections.newSetFromMap(new IdentityHashMap<>());
 
     CircuitContext(
             ComponentCircuitBuilder builder,
@@ -58,6 +66,16 @@ public final class CircuitContext {
         );
     }
 
+    /**
+     * Creates a thermal node. Create nodes in the same order on every build, because
+     * Power Grid saves temperatures by creation order.
+     */
+    public ThermalNode thermalNode(ThermalProperties properties) {
+        Objects.requireNonNull(properties, "properties");
+        return new ThermalNode(this, thermals.builder(), properties);
+    }
+
+    /** A resistor with its own thermal node. */
     public ElectricWire resistor(
             float ohms,
             float maxWatts,
@@ -68,13 +86,27 @@ public final class CircuitContext {
         requirePositive(maxWatts, "Maximum power");
         requireDistinctNodes(a, b);
 
-        var wire = builder.connect(ohms, a, b);
+        var node = thermalNode(ThermalProperties.builder()
+                .thermalMass(RESISTOR_THERMAL_MASS)
+                .ratedPower(maxWatts, RESISTOR_RATED_TEMPERATURE)
+                .build());
 
-        thermals.builder()
-                .setThermalMass(RESISTOR_THERMAL_MASS)
-                .setMaxPower(maxWatts, RESISTOR_MAX_TEMPERATURE)
-                .addHeatSource(wire);
+        return resistor(ohms, a, b, node);
+    }
 
+    /** A resistor that heats an existing thermal node. */
+    public ElectricWire resistor(
+            float ohms,
+            IElectricNode a,
+            IElectricNode b,
+            ThermalNode thermalNode
+    ) {
+        requirePositive(ohms, "Resistance");
+        requireDistinctNodes(a, b);
+        requireOwnNode(thermalNode);
+
+        var wire = track(builder.connect(ohms, a, b));
+        thermalNode.heatFrom(wire);
         return wire;
     }
 
@@ -94,7 +126,7 @@ public final class CircuitContext {
         );
 
         builder.add(capacitor);
-        return capacitor;
+        return track(capacitor);
     }
 
     public LRSeriesWire inductor(
@@ -113,16 +145,38 @@ public final class CircuitContext {
         );
 
         builder.add(inductor);
-        return inductor;
+        return track(inductor);
     }
 
+    /** A diode with its own thermal node. */
     public PNJunctionWire diode(
             IElectricNode anode,
             IElectricNode cathode
     ) {
         requireDistinctNodes(anode, cathode);
 
-        var junction = new PNJunctionWire(
+        var node = thermalNode(ThermalProperties.builder()
+                .thermalMass(DIODE_THERMAL_MASS)
+                .ratedPower(DIODE_MAX_POWER, DIODE_MAX_TEMPERATURE)
+                .maxTemperature(DIODE_MAX_TEMPERATURE)
+                .build());
+
+        return diode(anode, cathode, node);
+    }
+
+    /**
+     * A diode that heats an existing thermal node and takes its junction temperature
+     * from that node.
+     */
+    public PNJunctionWire diode(
+            IElectricNode anode,
+            IElectricNode cathode,
+            ThermalNode thermalNode
+    ) {
+        requireDistinctNodes(anode, cathode);
+        requireOwnNode(thermalNode);
+
+        var junction = track(new PNJunctionWire(
                 5.47e-9,
                 0.075f,
                 22,
@@ -131,19 +185,11 @@ public final class CircuitContext {
                 1e-6,
                 anode,
                 cathode
-        );
+        ));
 
         builder.add(junction);
-
-        thermals.builder()
-                .setMaxPower(
-                        DIODE_MAX_POWER,
-                        DIODE_MAX_TEMPERATURE
-                )
-                .setOverheatTemperature(DIODE_MAX_TEMPERATURE)
-                .setThermalMass(DIODE_THERMAL_MASS)
-                .withTemperatureCallback(junction::setTemperatureCelsius)
-                .addHeatSource(junction);
+        thermalNode.heatFrom(junction)
+                .onTemperatureChange(junction::setTemperatureCelsius);
 
         return junction;
     }
@@ -198,12 +244,12 @@ public final class CircuitContext {
         requirePositive(resistance, "Switch resistance");
         requireDistinctNodes(a, b);
 
-        return builder.connectSwitch(
+        return track(builder.connectSwitch(
                 resistance,
                 a,
                 b,
                 initiallyClosed
-        );
+        ));
     }
 
     public TransformerCoupling transformer(
@@ -258,6 +304,37 @@ public final class CircuitContext {
                 secondary1,
                 secondary2
         );
+    }
+
+    void claimHeatSource(AbstractElectricWire wire) {
+        Objects.requireNonNull(wire, "wire");
+
+        if (!wires.contains(wire)) {
+            throw new IllegalArgumentException(
+                    "Heat source was not created by this CircuitContext"
+            );
+        }
+
+        if (!heatSources.add(wire)) {
+            throw new IllegalStateException(
+                    "Wire already heats a thermal node"
+            );
+        }
+    }
+
+    private <T extends AbstractElectricWire> T track(T wire) {
+        wires.add(wire);
+        return wire;
+    }
+
+    private void requireOwnNode(ThermalNode node) {
+        Objects.requireNonNull(node, "thermalNode");
+
+        if (!node.belongsTo(this)) {
+            throw new IllegalArgumentException(
+                    "Thermal node belongs to another component"
+            );
+        }
     }
 
     private static void requirePositive(float value, String name) {
