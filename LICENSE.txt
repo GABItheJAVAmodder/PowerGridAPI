@@ -1,0 +1,14 @@
+Copyright (c) 2026 Maniur Adrian Gabriel. All Rights Reserved.
+
+This repository and its contents are publicly available for viewing and downloading.
+
+No permission is granted to:
+- Modify, adapt, or create derivative works from this source code.
+- Redistribute, republish, or sublicense this source code or its derivatives.
+- Use this source code in other projects without prior written permission.
+
+You may view and download this repository for personal reference and evaluation.
+
+Any other use requires prior written permission from the copyright holder.
+
+This project is not open-source software and is not licensed under an open-source license.
