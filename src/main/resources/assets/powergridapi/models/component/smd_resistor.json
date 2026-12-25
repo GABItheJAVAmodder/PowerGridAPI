@@ -1,0 +1,1 @@
+{"textures": {"0": "minecraft:block/black_concrete", "particle": "#0"}, "elements": [{"from": [0, 0, 0], "to": [2, 1, 1], "faces": {"up": {"texture": "#0"}, "down": {"texture": "#0"}, "north": {"texture": "#0"}, "south": {"texture": "#0"}, "east": {"texture": "#0"}, "west": {"texture": "#0"}}}]}

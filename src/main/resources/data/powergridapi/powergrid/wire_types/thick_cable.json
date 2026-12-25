@@ -1,0 +1,14 @@
+{
+  "colorable": true,
+  "cord": false,
+  "horizontalCoefficient": 1.005,
+  "insulated": true,
+  "itemsPerMeter": 1.0,
+  "maximumCurrent": 200.0,
+  "maximumLength": 24.0,
+  "resistancePerItem": 0.0005,
+  "texture": "powergrid:textures/special/insulated_wire.png",
+  "thermalMass": 6.0,
+  "verticalCoefficient": 1.005,
+  "wireThickness": 0.1875
+}

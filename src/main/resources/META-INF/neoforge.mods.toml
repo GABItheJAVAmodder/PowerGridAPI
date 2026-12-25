@@ -1,0 +1,16 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "Apache-2.0"
+
+[[mods]]
+modId = "powergridapi"
+version = "0.2.0"
+displayName = "Power Grid API"
+description = "Makes it easier to add circuit components to Create: Power Grid."
+
+[[dependencies.powergridapi]]
+modId = "powergrid"
+type = "required"
+versionRange = "[0.6.2,)"
+ordering = "AFTER"
+side = "BOTH"
