@@ -1,4 +1,3 @@
-
 package io.github.powergridapi.api;
 
 import net.neoforged.bus.api.IEventBus;
@@ -25,7 +24,9 @@ public final class PGComponents {
         return components.register(name, () ->
                 new ModuleComponent(
                         definition.footprint(),
-                        definition.circuit()
+                        definition.circuit(),
+                        definition.behavior(),
+                        definition.properties()
                 )
         );
     }

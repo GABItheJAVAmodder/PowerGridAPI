@@ -1,7 +1,9 @@
 package io.github.powergridapi.api;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -38,6 +40,8 @@ public final class CircuitContext {
     private final Set<AbstractElectricWire> heatSources =
             Collections.newSetFromMap(new IdentityHashMap<>());
 
+    private final Map<String, Object> labels = new HashMap<>();
+
     CircuitContext(
             ComponentCircuitBuilder builder,
             ThermalBuilder.IEmitter thermals
@@ -53,10 +57,37 @@ public final class CircuitContext {
             );
         }
 
-        return Objects.requireNonNull(
-                builder.terminalNode(index),
-                "Power Grid returned a null terminal node"
-        );
+        try {
+            return Objects.requireNonNull(
+                    builder.terminalNode(index),
+                    "Power Grid returned a null terminal node"
+            );
+        } catch (ArrayIndexOutOfBoundsException e) {
+            throw new IllegalArgumentException("Footprint has no pin " + index, e);
+        }
+    }
+
+    /**
+     * Names a wire, node or other element so that {@link ComponentInstance} can find it
+     * after the build. Names must be unique within the component.
+     */
+    public <T> T label(String name, T element) {
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(element, "element");
+
+        if (name.isBlank()) {
+            throw new IllegalArgumentException("Label cannot be blank");
+        }
+
+        if (labels.putIfAbsent(name, element) != null) {
+            throw new IllegalArgumentException("Duplicate label: " + name);
+        }
+
+        return element;
+    }
+
+    Map<String, Object> labels() {
+        return labels;
     }
 
     public IElectricNode node() {
